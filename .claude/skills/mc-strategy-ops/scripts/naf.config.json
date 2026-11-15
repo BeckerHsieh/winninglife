@@ -1,0 +1,4 @@
+{ "pPctMode": 1, "tradeSignal": 0, "pSTime": 915, "pETime": 2400, "pLastBar": 1345, "pBEntryLen": 1, "AvgFitr": 60, "HLScope": 1,
+  "FastAvg": 10, "SlowAvg": 60, "macdFast": 20, "macdSlow": 240, "macdSmooth": 9, "LEntry": 0.01, "LExit": -0.6, "LStopPt": 2, "LProfitPt": 0,
+  "sFastAvg": 120, "sSlowAvg": 480, "sMacdFast": 20, "sMacdSlow": 240, "sMacdSmooth": 9, "SEntry": -0.2, "SExit": 0.3, "SStopPt": 1.5, "SProfitPt": 8,
+  "pNearPct": 4, "pReverse": 2, "pSepCnt": 1, "bpv": 2000, "commission": 600, "maxBarsBack": 1000 }
