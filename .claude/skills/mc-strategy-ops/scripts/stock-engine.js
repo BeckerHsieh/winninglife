@@ -15,6 +15,7 @@ const DEFAULT = {            // defaults of 0_NO6_MACD_STOCK_IRF
   sTrailStart: 0, sTrailPt: 0,   // engine-only test option (not in any .pla): short trailing stop (points, or % of EntryPrice when pPctMode = 1); both > 0 = on
   pReverse: 0,    // _NAF v5: 0 = entries only when flat; 1 = an entry may reverse the opposite position; 2 = only longs reverse shorts; 3 = only shorts reverse longs
   pSepCnt: 0,     // _NAF v5: 1 = long and short sides count daily entries separately
+  pHardStopPct: 0, // v5 hard stop: > 0 = close-based % adverse move from EntryPrice -> market exit next bar (immune to price limit / tick / pNearPct); deferred on the last bar
   pPctMode: 0,   // _NAF: 1 = LEntry/LExit/SEntry/SExit/HLScope are % of Close and the 4 stop/target inputs are % of EntryPrice
   bpv: 2000, commission: 600, slippagePts: 0, maxBarsBack: 5000,
 };
@@ -55,7 +56,7 @@ function run(P, cfgIn = {}) {
   const rng = hlRange(P, cfg.AvgFitr), trd = cfg.sTrendLen > 0 ? sma(P, cfg.sTrendLen) : null;
   const rev = cfg.pReverse, si = cfg.pSepCnt ? 1 : 0;   // short-side daily entry counter index
   const aL = cfg.tradeSignal !== -1, aS = cfg.tradeSignal !== 1, slip = cfg.slippagePts, trades = [];
-  let mp = 0, ePx = 0, eI = -1, eName = '', cnt = [0, 0], upLim = 99999, dnLim = 0, dayHi = 0, dayLo = 0, lPend = false, sPend = false, both = 0;
+  let mp = 0, ePx = 0, eI = -1, eName = '', cnt = [0, 0], upLim = 99999, dnLim = 0, dayHi = 0, dayLo = 0, lPend = false, sPend = false, hPend = false, both = 0;
   let ordM = null, stopPx = 0, limPx = 0, stopName = '', sLow = 0;         // orders for the next bar
   const close = (i, px, name) => {
     const pnl = (px - ePx) * mp * cfg.bpv - 2 * cfg.commission - 2 * slip * cfg.bpv;
@@ -103,6 +104,9 @@ function run(P, cfgIn = {}) {
     if (mp !== -1) sPend = false;
     if (mp === 1 && ((xm[i] / k < cfg.LExit && xm[i - 1] / k1 >= cfg.LExit) || lPend)) { if (last) lPend = true; else exit = 'MACD-LX'; }
     if (mp === -1 && ((sx[i] / k > cfg.SExit && sx[i - 1] / k1 <= cfg.SExit) || sPend)) { if (last) sPend = true; else exit = 'MACD-SX'; }
+    if (mp !== 0 && cfg.pHardStopPct > 0 && (hPend || (mp > 0 ? ePx - c[i] : c[i] - ePx) >= ePx * cfg.pHardStopPct / 100)) {
+      if (last) hPend = true; else { exit = mp > 0 ? 'HS-L' : 'HS-S'; hPend = false; }
+    }
     const near = px => cfg.pNearPct <= 0 || Math.abs(px - c[i]) <= c[i] * cfg.pNearPct / 100;
     const ke = cfg.pPctMode ? ePx / 100 : 1;
     if (mp === 1) {

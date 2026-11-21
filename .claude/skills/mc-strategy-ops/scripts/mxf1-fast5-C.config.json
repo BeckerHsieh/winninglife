@@ -1,0 +1,2 @@
+[{"tradeSignal":0,"pSTime":915,"pETime":2400,"pSTime2":0,"pETime2":0,"pExitWin":1,"bStopPt":500,"StopLossPt":400,"BasePoint":250,"LExit":-30,"LEntry":-5,"FastAvg":90,"AvgFitr":60,"maxBarsBack":1500},
+ {"tradeSignal":0,"pSTime":0,"pETime":450,"pSTime2":0,"pETime2":0,"pExitWin":1,"bStopPt":500,"StopLossPt":400,"BasePoint":250,"LExit":-30,"LEntry":-5,"FastAvg":90,"AvgFitr":60,"maxBarsBack":1500}]

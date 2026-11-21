@@ -14,6 +14,7 @@
 //   pSepCnt:  0 = one shared daily entry counter (v4 behaviour); 1 = long and short count entries separately.
 //   With pReverse = 2 and pSepCnt = 1 the long side trades exactly as tradeSignal = 1; shorts only fill the gaps.
 // v3 (2026/11/06): session-end guard + next-day price limit + optional marketable-limit entry.
+// v6 (2026/11/18): pHardStopPct hard stop (market exit, immune to price limit / pNearPct). Default 0 = identical to v4/v5.
 // v4 (2026/11/12): 11/12 S-TP buy limit 735 (entry 835 - 100) rejected 100x (exceeds price limit) -> AT auto-off.
 //   Limit estimate also bounded by today's traded range; TP/SL only sent within pNearPct % of Close.
 // ==============================
@@ -53,7 +54,9 @@ Inputs:
     pPctMode(1),        // 1 = thresholds / stops in % (see header); 0 = points (same as _IRF)
     // ---- Long/short interaction (v5, 2026/11/15) ----
     pReverse(2),        // 0 = entries only when flat; 1 = reverse both ways; 2 = long reverses short; 3 = short reverses long
-    pSepCnt(1);         // 1 = separate daily entry counters for long and short; 0 = shared
+    pSepCnt(1),         // 1 = separate daily entry counters for long and short; 0 = shared
+    // ---- Hard stop (v6, 2026/11/18) ----
+    pHardStopPct(0);    // v6 hard stop: close-based adverse move of N % from EntryPrice -> market exit next bar (0 = off). Recommended 15 (tighter hurt IRF backtest)
 
 Vars:
     dif(0), dem(0), xmacd(0),
@@ -81,6 +84,8 @@ Vars:
     TkSz(0),
     DayHi(0),
     DayLo(0),
+    HardPend(false),
+    HardHit(false),
     NearOK(true),
     Kp(1), Ke(1), HLS(0), nX(0), nSX(0);
 
@@ -248,12 +253,40 @@ Begin
 End;
 
 // ==============================
+// Hard stop (v6): close-based % stop from EntryPrice, market exit on the next bar (pHardStopPct, 0 = off).
+// Unlike S-SL/L-SL it needs no limit/tick/pNearPct check: a market order cannot be rejected for price,
+// so it still protects the position when TP/SL orders are skipped (price far from Close).
+// On the last bar it is deferred to the next session; signal exits are blocked on the same bar (one exit order only).
+// ==============================
+If MarketPosition = 0 then HardPend = false;
+HardHit = false;
+If pHardStopPct > 0 and MarketPosition <> 0 then
+Begin
+    If HardPend
+    or (MarketPosition = 1  and EntryPrice - Close >= EntryPrice * pHardStopPct / 100)
+    or (MarketPosition = -1 and Close - EntryPrice >= EntryPrice * pHardStopPct / 100) then
+    Begin
+        If IsLastBar then
+            HardPend = true
+        Else
+        Begin
+            HardHit = true;
+            HardPend = false;
+            If MarketPosition = 1 then
+                Sell("HS-L") next bar at market
+            Else
+                BuyToCover("HS-S") next bar at market;
+        End;
+    End;
+End;
+
+// ==============================
 // Signal exits (deferred to the next session when the cross happens on the last bar)
 // ==============================
 If MarketPosition <> 1  then LExitPend = false;
 If MarketPosition <> -1 then SExitPend = false;
 
-If MarketPosition = 1 and (LongExitSig or LExitPend) then
+If MarketPosition = 1 and HardHit = false and (LongExitSig or LExitPend) then
 Begin
     If IsLastBar then
         LExitPend = true
@@ -261,7 +294,7 @@ Begin
         Sell("MACD-LX") next bar at market;
 End;
 
-If MarketPosition = -1 and (ShortExitSig or SExitPend) then
+If MarketPosition = -1 and HardHit = false and (ShortExitSig or SExitPend) then
 Begin
     If IsLastBar then
         SExitPend = true
