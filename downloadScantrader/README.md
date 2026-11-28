@@ -32,6 +32,17 @@ node index.js --article https://scantrader.com/article/019efe1021b30000122cdd000
 
 若遠端 HLS 因 ffmpeg 與 CDN/TLS 相容性導致 mp4 封裝失敗，程式仍會改走 `.ts` 暫存與後處理流程，但後處理完成後不保留原始影像檔。
 
+### 每日排程：只下載當天影片並整理 slide 目錄
+
+```powershell
+# 手動執行（等同排程 ScantraderDaily，週一至週五 19:00）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\runDailySlides.ps1
+```
+
+- 設定 `DOWNLOAD_TODAY_ONLY=1` 時，`index.js` 只處理標題含今天日期（`2026.11.24` / `2026.1124` / `2026-11-24`）的文章；連續 3 篇非當天即停止掃描。
+- 下載完成後，將 `downloads\slides` 內當天的圖片移到 `downloads\slides_MMDD`；紀錄寫入 `daily-YYYYMMDD.log`。
+- session 過期時需先執行 `runDownload_login.bat` 重新登入。
+
 ### 顯示瀏覽器視窗（方便除錯）
 ```bash
 node index.js --no-headless
