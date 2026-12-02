@@ -40,11 +40,18 @@ function parseArgs(argv) {
   return cli;
 }
 
+// Windows 用 shell 執行時參數不會自動加引號，含空白的路徑（例如 OneDrive - ... Co., Ltd）要自行包起來
+function quoteArg(a) {
+  return /[\s&|<>^()"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a;
+}
+
 function run(cmd, args, cwd, dryRun) {
-  console.log(`> ${cmd} ${args.join(' ')}   (cwd: ${cwd})`);
+  const useShell = process.platform === 'win32';
+  const finalArgs = useShell ? args.map(quoteArg) : args;
+  console.log(`> ${cmd} ${finalArgs.join(' ')}   (cwd: ${cwd})`);
   if (dryRun) return;
   // Windows 上 npx 為 .cmd，需要 shell
-  const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+  const r = spawnSync(cmd, finalArgs, { cwd, stdio: 'inherit', shell: useShell });
   if (r.error) throw new Error(`無法執行 ${cmd}: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${cmd} ${args[0] || ''} 失敗（exit code ${r.status}）`);
 }
@@ -62,13 +69,32 @@ async function main() {
   const siteArg = cli.site || process.env.QUARTZ_SITE_PATH;
   if (!siteArg) throw new Error('未指定 Quartz 資料夾。請用 --site <path>，或設定環境變數 QUARTZ_SITE_PATH');
   const sitePath = path.resolve(siteArg);
-  if (!(await fs.pathExists(path.join(sitePath, 'quartz.config.ts')))) {
+  // Quartz v5 用 quartz.config.yaml（由 quartz.config.default.yaml 複製）；v4 用 quartz.config.ts
+  const hasConfig =
+    (await fs.pathExists(path.join(sitePath, 'quartz.config.yaml'))) ||
+    (await fs.pathExists(path.join(sitePath, 'quartz.config.ts')));
+  if (!hasConfig) {
+    const hasDefault = await fs.pathExists(path.join(sitePath, 'quartz.config.default.yaml'));
     throw new Error(
-      `${sitePath} 不是 Quartz 專案（找不到 quartz.config.ts）。請先 git clone https://github.com/jackyzha0/quartz 並執行 npm i`
+      hasDefault
+        ? `${sitePath} 尚未建立設定檔，請複製 quartz.config.default.yaml 為 quartz.config.yaml 並調整`
+        : `${sitePath} 不是 Quartz 專案。請先 git clone https://github.com/jackyzha0/quartz 並執行 npm i`
     );
   }
   if (!(await fs.pathExists(path.join(sitePath, 'node_modules')))) {
     throw new Error(`${sitePath} 尚未安裝依賴，請先在該資料夾執行 npm i`);
+  }
+
+  // Quartz 的 glob 預設遵守內容目錄的 .gitignore；vault 的 .gitignore 排除了 slides 與 *.jpg，
+  // 會讓圖片全部不發佈（頁面出現「could not be found」）。需把 quartz/util/glob.ts 的 gitignore 改為 false。
+  const globFile = path.join(sitePath, 'quartz', 'util', 'glob.ts');
+  if (await fs.pathExists(globFile)) {
+    const globSrc = await fs.readFile(globFile, 'utf8');
+    if (/gitignore:\s*true/.test(globSrc)) {
+      throw new Error(
+        `Quartz 仍會遵守 vault 的 .gitignore，圖片將不會被發佈。請編輯 ${globFile}，把 "gitignore: true" 改成 "gitignore: false"（更新 Quartz 後需重做）`
+      );
+    }
   }
 
   const outDir = path.join(sitePath, 'public');

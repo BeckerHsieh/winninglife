@@ -132,9 +132,10 @@ node .\downloadScantrader\organize-slides-to-vault.js .\downloadScantrader\plans
 用 [Quartz](https://quartz.jzhao.xyz/) 把 vault 建置成靜態網站（保留 `[[wikilink]]`、`![[圖片]]`、反向連結與搜尋），再部署到 Cloudflare（預設 Workers 靜態資產 `*.workers.dev`；加 `--pages` 則部署到 Pages `*.pages.dev`），手機用瀏覽器唯讀查閱。Quartz 放在 repo 之外，vault 不會上傳到 GitHub，也不會被修改。
 
 ```bash
-# 一次性準備：clone Quartz 並安裝依賴（路徑自訂），並登入 Cloudflare
-git clone https://github.com/jackyzha0/quartz D:\quartz-site
+# 一次性準備：clone Quartz（v5）並安裝依賴（路徑自訂），並登入 Cloudflare
+git clone --depth 1 https://github.com/jackyzha0/quartz D:\quartz-site
 cd D:\quartz-site; npm i; npx wrangler login
+Copy-Item quartz.config.default.yaml quartz.config.yaml   # 之後依下方「Quartz 設定」調整
 
 # 設定環境變數後發佈
 $env:QUARTZ_SITE_PATH = 'D:\quartz-site'
@@ -146,6 +147,14 @@ node .\downloadScantrader\publish-vault.js                # 建置並部署
 - vault 路徑沿用 `--vault` 或環境變數 `SCANTRADER_VAULT_PATH`；Quartz 路徑用 `--site` 或 `QUARTZ_SITE_PATH`；Pages 專案名用 `--project` 或 `CF_PAGES_PROJECT`。`--dry-run` 只列出會執行的指令。
 - 存取控制請在 Cloudflare Zero Trust → Access 為該網域新增 Application，政策僅允許本人 email（One-time PIN）；網站含個人交易筆記，不要公開。
 - 不處理任何 token，授權用 `npx wrangler login`。
+- 部署的是整個 vault（含 `slides/` 圖片，約 1.3 GB／3,000 個檔案）；第一次上傳較久，之後 wrangler 只上傳有變動的檔案。Cloudflare 單檔上限 25 MiB。
+- Quartz 設定（`quartz.config.yaml`，Quartz 資料夾內，不在本 repo）需要的調整：
+  - `locale: zh-TW`、`baseUrl` 設成你的網址（不含 `https://`）、`analytics: null`、`footer` 的 `links: {}`。
+  - `ignorePatterns` 加上 `.git`、`.trash`。
+  - `configuration.frontmatter.delimiters: "+++"`：vault 沒有成對 `---` 的 frontmatter，但大量個股檔開頭有單獨一條 `---`（置頂區與新文章的分隔），Quartz 預設會把整份內容當 YAML 解析而中止建置。
+  - `created-modified-date` 的 `priority` 拿掉 `git`（vault 的 git 沒追蹤這些檔案，只會洗警告）。
+  - `@quartz-community/og-image` 設為 `enabled: false`（中文網站不需要，也加快建置）。
+- Quartz 的 `quartz/util/glob.ts` 要把 `gitignore: true` 改成 `gitignore: false`：vault 自己的 `.gitignore`（`slides`、`*.jpg`）否則會讓圖片全部不被發佈。腳本會在建置前檢查，未修改時直接中止並提示；更新 Quartz 後需重做一次。
 - npm：`npm run publish-vault`
 
 ### 獨立腳本：YouTube 受限影片下載（Cookie）
