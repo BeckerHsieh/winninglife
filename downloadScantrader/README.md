@@ -128,6 +128,26 @@ node .\downloadScantrader\organize-slides-to-vault.js .\downloadScantrader\plans
 - `source`（摘要來源）為必填；找不到 `--date` 對應區塊時在任何寫入前中止。
 - npm：`npm run organize-slides -- <plan.json>`
 
+### 獨立腳本：把 Obsidian vault 發佈成手機可看的網站（publish-vault.js）
+用 [Quartz](https://quartz.jzhao.xyz/) 把 vault 建置成靜態網站（保留 `[[wikilink]]`、`![[圖片]]`、反向連結與搜尋），再部署到 Cloudflare Pages，手機用瀏覽器唯讀查閱。Quartz 放在 repo 之外，vault 不會上傳到 GitHub，也不會被修改。
+
+```bash
+# 一次性準備：clone Quartz 並安裝依賴（路徑自訂），並登入 Cloudflare
+git clone https://github.com/jackyzha0/quartz D:\quartz-site
+cd D:\quartz-site; npm i; npx wrangler login
+
+# 設定環境變數後發佈
+$env:QUARTZ_SITE_PATH = 'D:\quartz-site'
+$env:CF_PAGES_PROJECT = 'winninglife-vault'
+node .\downloadScantrader\publish-vault.js --build-only   # 只建置，先在本機確認
+node .\downloadScantrader\publish-vault.js                # 建置並部署
+```
+
+- vault 路徑沿用 `--vault` 或環境變數 `SCANTRADER_VAULT_PATH`；Quartz 路徑用 `--site` 或 `QUARTZ_SITE_PATH`；Pages 專案名用 `--project` 或 `CF_PAGES_PROJECT`。`--dry-run` 只列出會執行的指令。
+- 存取控制請在 Cloudflare Zero Trust → Access 為該網域新增 Application，政策僅允許本人 email（One-time PIN）；網站含個人交易筆記，不要公開。
+- 不處理任何 token，授權用 `npx wrangler login`。
+- npm：`npm run publish-vault`
+
 ### 獨立腳本：YouTube 受限影片下載（Cookie）
 ```bash
 node .\downloadScantrader\yt-private-download.js --cookies-file .\downloadScantrader\.session\yt-cookies.txt <youtube-url>
@@ -250,6 +270,7 @@ $env:SLIDE_MAX_FRAMES='200'
 | `batch-media-process.js` | 批次後處理：影片 + SRT + 總索引 |
 | `curate-key-slides.js` | 從原始簡報幀篩選重點 slide，輸出候選報告 / 寫入 Obsidian vault |
 | `organize-slides-to-vault.js` | 依計畫 JSON 把已整理的 slides 摘要寫入 Obsidian vault（冪等） |
+| `publish-vault.js` | 用 Quartz 建置 vault 並部署到 Cloudflare Pages（手機唯讀查閱）|
 | `vault-writer.js` | 純字串處理：定位/插入 Obsidian vault 的大盤與個股 markdown 區塊 |
 | `yt-private-download.js` | YouTube 受限影片下載（Cookie + yt-dlp）|
 
@@ -347,7 +368,9 @@ runDownload.bat
 | `SLIDE_DEDUP_REPRESENTATIVE` | `last` | 同一段落取代表幀時取 `first` 或 `last` |
 | `CURATE_OCR_MAX_IMAGES` | `400` | 單次 `curate-key-slides.js` 執行最多對幾張去重後代表幀跑 OCR |
 | `CURATE_MIN_SCORE` | `3` | 候選 slide 的最低評分門檻 |
-| `SCANTRADER_VAULT_PATH` | — | `curate-key-slides.js --apply` 預設的 Obsidian vault 路徑（未設則需用 `--vault`）|
+| `SCANTRADER_VAULT_PATH` | — | `curate-key-slides.js --apply`、`organize-slides-to-vault.js`、`publish-vault.js` 預設的 Obsidian vault 路徑（未設則需用 `--vault`）|
+| `QUARTZ_SITE_PATH` | — | `publish-vault.js` 的 Quartz 專案資料夾（未設則需用 `--site`）|
+| `CF_PAGES_PROJECT` | — | `publish-vault.js` 部署用的 Cloudflare Pages 專案名（未設則需用 `--project`）|
 
 ---
 
@@ -364,5 +387,6 @@ runDownload.bat
 | `curate-key-slides.js` OCR 單張逾時/失敗 | 該張記 0 分排除，記錄錯誤清單，不中斷整批 |
 | `curate-key-slides.js --apply` 找不到 `--date` 對應區塊，或比對到多筆 | 整個 apply 流程中止，不寫入任何 vault 檔案 |
 | `curate-key-slides.js --apply` 圖片檔名與 vault 既有檔案衝突（內容不同） | 自動改名（`_c1` 等後綴）後複製，並在插入 markdown 時使用改名後的檔名 |
+| `publish-vault.js` 找不到 vault / Quartz 專案、未安裝依賴、缺少 Pages 專案名，或 build / wrangler 失敗 | 在任何建置或部署前以明確訊息中止；wrangler 失敗時提示先執行 `npx wrangler login`；建置成功但缺專案名時保留輸出資料夾 |
 
 > `curate-key-slides.js` 讀取的 `slides_*` 原始幀在 repo 內（`downloads/` 已加入 `.gitignore`），但 `--apply` 寫入的 Obsidian vault 完全在 repo 之外，不受 git 版控保護，因此每次寫入前都會自動備份成 `.bak-<timestamp>`。
