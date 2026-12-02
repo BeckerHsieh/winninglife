@@ -6,16 +6,17 @@
  *
  * Quartz 放在 repo 之外（QUARTZ_SITE_PATH），本腳本只負責呼叫：
  *   1. npx quartz build -d <vault> -o <輸出資料夾>
- *   2. npx wrangler pages deploy <輸出資料夾> --project-name <專案名>
+ *   2. 預設：npx wrangler deploy --assets <輸出資料夾> --name <名稱>（Workers 靜態資產，網址 *.workers.dev）
+ *      加 --pages：npx wrangler pages deploy <輸出資料夾> --project-name <名稱>（網址 *.pages.dev）
  *
  * 用法：
  *   node publish-vault.js [--vault <path>] [--site <quartz資料夾>] [--project <Pages專案名>]
- *                         [--build-only] [--dry-run]
+ *                         [--build-only] [--pages] [--dry-run]
  *
  * 環境變數（皆可被對應參數覆寫）：
  *   SCANTRADER_VAULT_PATH   vault 路徑（與 organize-slides-to-vault.js 共用）
  *   QUARTZ_SITE_PATH        Quartz 專案資料夾（已 npm i）
- *   CF_PAGES_PROJECT        Cloudflare Pages 專案名稱
+ *   CF_PAGES_PROJECT        Cloudflare Worker 名稱（或 --pages 時的 Pages 專案名）
  *
  * 不處理任何 token：Cloudflare 授權請先執行 `npx wrangler login`。
  */
@@ -25,13 +26,14 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 function parseArgs(argv) {
-  const cli = { buildOnly: false, dryRun: false };
+  const cli = { buildOnly: false, dryRun: false, pages: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--vault') cli.vault = argv[++i];
     else if (a === '--site') cli.site = argv[++i];
     else if (a === '--project') cli.project = argv[++i];
     else if (a === '--build-only') cli.buildOnly = true;
+    else if (a === '--pages') cli.pages = true;
     else if (a === '--dry-run') cli.dryRun = true;
     else throw new Error(`未知參數: ${a}`);
   }
@@ -82,10 +84,13 @@ async function main() {
   // 2. 部署
   const project = cli.project || process.env.CF_PAGES_PROJECT;
   if (!project) {
-    throw new Error('未指定 Pages 專案名。請用 --project <name>，或設定環境變數 CF_PAGES_PROJECT（建置已完成，輸出在 ' + outDir + '）');
+    throw new Error('未指定 Worker／Pages 名稱。請用 --project <name>，或設定環境變數 CF_PAGES_PROJECT（建置已完成，輸出在 ' + outDir + '）');
   }
   try {
-    run('npx', ['wrangler', 'pages', 'deploy', outDir, '--project-name', project], sitePath, cli.dryRun);
+    const args = cli.pages
+      ? ['wrangler', 'pages', 'deploy', outDir, '--project-name', project]
+      : ['wrangler', 'deploy', '--assets', outDir, '--name', project, '--compatibility-date', new Date().toISOString().slice(0, 10)];
+    run('npx', args, sitePath, cli.dryRun);
   } catch (err) {
     throw new Error(`${err.message}\n若尚未授權，請先執行: npx wrangler login`);
   }

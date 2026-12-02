@@ -129,7 +129,7 @@ node .\downloadScantrader\organize-slides-to-vault.js .\downloadScantrader\plans
 - npm：`npm run organize-slides -- <plan.json>`
 
 ### 獨立腳本：把 Obsidian vault 發佈成手機可看的網站（publish-vault.js）
-用 [Quartz](https://quartz.jzhao.xyz/) 把 vault 建置成靜態網站（保留 `[[wikilink]]`、`![[圖片]]`、反向連結與搜尋），再部署到 Cloudflare Pages，手機用瀏覽器唯讀查閱。Quartz 放在 repo 之外，vault 不會上傳到 GitHub，也不會被修改。
+用 [Quartz](https://quartz.jzhao.xyz/) 把 vault 建置成靜態網站（保留 `[[wikilink]]`、`![[圖片]]`、反向連結與搜尋），再部署到 Cloudflare（預設 Workers 靜態資產 `*.workers.dev`；加 `--pages` 則部署到 Pages `*.pages.dev`），手機用瀏覽器唯讀查閱。Quartz 放在 repo 之外，vault 不會上傳到 GitHub，也不會被修改。
 
 ```bash
 # 一次性準備：clone Quartz 並安裝依賴（路徑自訂），並登入 Cloudflare
@@ -138,7 +138,7 @@ cd D:\quartz-site; npm i; npx wrangler login
 
 # 設定環境變數後發佈
 $env:QUARTZ_SITE_PATH = 'D:\quartz-site'
-$env:CF_PAGES_PROJECT = 'winninglife-vault'
+$env:CF_PAGES_PROJECT = 'winninglife'   # Worker 名稱（--pages 時為 Pages 專案名）
 node .\downloadScantrader\publish-vault.js --build-only   # 只建置，先在本機確認
 node .\downloadScantrader\publish-vault.js                # 建置並部署
 ```
