@@ -147,6 +147,7 @@ node .\downloadScantrader\publish-vault.js                # 建置並部署
 - vault 路徑沿用 `--vault` 或環境變數 `SCANTRADER_VAULT_PATH`；Quartz 路徑用 `--site` 或 `QUARTZ_SITE_PATH`；Pages 專案名用 `--project` 或 `CF_PAGES_PROJECT`。`--dry-run` 只列出會執行的指令。
 - 存取控制請在 Cloudflare Zero Trust → Access 為該網域新增 Application，政策僅允許本人 email（One-time PIN）；網站含個人交易筆記，不要公開。
 - 不處理任何 token，授權用 `npx wrangler login`。
+- vault 沒有 `index.md`，Quartz 不會產生首頁（根網址 404）；腳本建置後會自動產生 `index.html` 導向 `0000_2026大盤`，可用 `--home <筆記名稱>` 或環境變數 `PUBLISH_HOME_PAGE` 改成別的首頁。
 - 部署的是整個 vault（含 `slides/` 圖片，約 1.3 GB／3,000 個檔案）；第一次上傳較久，之後 wrangler 只上傳有變動的檔案。Cloudflare 單檔上限 25 MiB。
 - Quartz 設定（`quartz.config.yaml`，Quartz 資料夾內，不在本 repo）需要的調整：
   - `locale: zh-TW`、`baseUrl` 設成你的網址（不含 `https://`）、`analytics: null`、`footer` 的 `links: {}`。

@@ -32,6 +32,7 @@ function parseArgs(argv) {
     if (a === '--vault') cli.vault = argv[++i];
     else if (a === '--site') cli.site = argv[++i];
     else if (a === '--project') cli.project = argv[++i];
+    else if (a === '--home') cli.home = argv[++i];
     else if (a === '--build-only') cli.buildOnly = true;
     else if (a === '--pages') cli.pages = true;
     else if (a === '--dry-run') cli.dryRun = true;
@@ -101,6 +102,26 @@ async function main() {
 
   // 1. 建置：內容直接取自 vault，不複製、不修改 vault
   run('npx', ['quartz', 'build', '-d', vaultPath, '-o', outDir], sitePath, cli.dryRun);
+
+  // vault 沒有 index.md 時 Quartz 不會產生首頁，根網址會 404：補一個導向首頁筆記的 index.html（不動 vault）
+  if (!cli.dryRun) {
+    const home = cli.home || process.env.PUBLISH_HOME_PAGE || '0000_2026大盤';
+    const indexFile = path.join(outDir, 'index.html');
+    if (await fs.pathExists(indexFile)) {
+      console.log('已有 index.html（vault 內有 index.md），略過產生首頁導向');
+    } else if (await fs.pathExists(path.join(outDir, `${home}.html`))) {
+      const target = `./${encodeURIComponent(home)}`;
+      await fs.writeFile(
+        indexFile,
+        `<!DOCTYPE html><html lang="zh-TW"><head><meta charset="utf-8"><title>${home}</title>` +
+          `<meta http-equiv="refresh" content="0; url=${target}"><link rel="canonical" href="${target}"></head>` +
+          `<body><a href="${target}">${home}</a></body></html>\n`
+      );
+      console.log(`已產生 index.html，導向 ${home}`);
+    } else {
+      console.warn(`警告：找不到首頁筆記 ${home}.html，根網址將是 404。可用 --home <筆記名稱> 指定`);
+    }
+  }
 
   if (cli.buildOnly) {
     console.log(`\n已建置（--build-only，不部署）: ${outDir}`);
