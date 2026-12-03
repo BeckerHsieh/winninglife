@@ -31,6 +31,7 @@
 - `node .\downloadScantrader\summarize-srt.js <srt檔案或資料夾> [輸出md檔]`
 - `node .\downloadScantrader\extract-slides.js <mp4/ts檔案或資料夾> [--max-frames N] [--min-frames N] [--interval 秒]`
 - `node .\downloadScantrader\batch-media-process.js <資料夾或影片檔> [索引md輸出路徑]`
+- 發佈 vault 為手機唯讀網站（Quartz + Cloudflare，需先設好環境變數，詳見 `downloadScantrader/README.md`）：`node .\downloadScantrader\publish-vault.js [--build-only] [--dry-run]`
 
 ## 代碼規範與維護原則
 1. 以現有 Node.js 腳本風格延伸，避免引入與既有流程衝突的框架。
@@ -45,8 +46,11 @@
 - `downloadScantrader/downloads/`: 輸出資料（字幕、簡報圖、股票彙整）
 - `downloadScantrader/.session/`: 登入 session（本機狀態）
 - `mc/`: 交易語法檔（高風險區，禁止直接覆寫）
+- `D:\quartz-site`（repo 之外）: Quartz v5 網站專案，供 `publish-vault.js` 建置 vault；不納入版控
 ## Obsidian vault 寫入規範（slides_* 整理）
 1. 大盤 `0000_2026大盤.md` 內文提到有個股檔的股票時，必須加上 wikilink（如 `[[3016嘉晶]]`，或 `[[2330台積電|台積電]]`）。
 2. 寫入 vault 不需備份（不產生 `.bak-*`）；仍採暫存檔 + 原子 rename。
 3. 每個日期區塊的文字摘要末尾須寫明「摘要來源」（節目、日期、資料來源與整理依據）。
 4. 個股檔的新文章一律寫在第一條 `---` 之後（`---` 之上為置頂基本資料，參考 `8050廣積.md`），依日期新→舊排列。
+5. vault 寫入完成後，是否更新手機版網站由使用者決定；AI 不得自動執行 `publish-vault.js`（會把整個 vault 上傳到 Cloudflare），僅在回報時提醒，使用者明確要求才代為執行。
+6. 個股檔開頭的單獨 `---` 是分隔線、不是 frontmatter；`publish-vault.js` 依賴 Quartz 設定 `frontmatter.delimiters: "+++"` 來容忍此寫法，請勿為了建置而在 vault 補成對的 `---`。

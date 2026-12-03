@@ -129,34 +129,74 @@ node .\downloadScantrader\organize-slides-to-vault.js .\downloadScantrader\plans
 - npm：`npm run organize-slides -- <plan.json>`
 
 ### 獨立腳本：把 Obsidian vault 發佈成手機可看的網站（publish-vault.js）
-用 [Quartz](https://quartz.jzhao.xyz/) 把 vault 建置成靜態網站（保留 `[[wikilink]]`、`![[圖片]]`、反向連結與搜尋），再部署到 Cloudflare（預設 Workers 靜態資產 `*.workers.dev`；加 `--pages` 則部署到 Pages `*.pages.dev`），手機用瀏覽器唯讀查閱。Quartz 放在 repo 之外，vault 不會上傳到 GitHub，也不會被修改。
+用 [Quartz](https://quartz.jzhao.xyz/)（v5）把 vault 建置成靜態網站（保留 `[[wikilink]]`、`![[圖片]]`、反向連結與搜尋），再部署到 Cloudflare（預設為 Workers 靜態資產 `*.workers.dev`；加 `--pages` 則部署到 Pages `*.pages.dev`），手機用瀏覽器唯讀查閱。Quartz 放在 repo 之外（`D:\quartz-site`），vault 不會上傳到 GitHub，也不會被修改。
+
+目前環境：網址 `https://winninglife.poyenhsieh.workers.dev`，Worker 名稱 `winninglife`，前面有 Cloudflare Access（email 一次性驗證碼）。
+
+#### 日常操作：更新手機版
+vault 有變動後（例如用 `organize-slides-to-vault.js` 寫入之後），在專案根目錄執行：
 
 ```bash
-# 一次性準備：clone Quartz（v5）並安裝依賴（路徑自訂），並登入 Cloudflare
-git clone --depth 1 https://github.com/jackyzha0/quartz D:\quartz-site
-cd D:\quartz-site; npm i; npx wrangler login
-Copy-Item quartz.config.default.yaml quartz.config.yaml   # 之後依下方「Quartz 設定」調整
-
-# 設定環境變數後發佈
-$env:QUARTZ_SITE_PATH = 'D:\quartz-site'
-$env:CF_PAGES_PROJECT = 'winninglife'   # Worker 名稱（--pages 時為 Pages 專案名）
-node .\downloadScantrader\publish-vault.js --build-only   # 只建置，先在本機確認
-node .\downloadScantrader\publish-vault.js                # 建置並部署
+node .\downloadScantrader\publish-vault.js --build-only   # 選用：只建置到 D:\quartz-site\public，先在本機確認
+node .\downloadScantrader\publish-vault.js                # 建置並部署（約 1 分鐘；只上傳有變動的檔案）
 ```
 
-- vault 路徑沿用 `--vault` 或環境變數 `SCANTRADER_VAULT_PATH`；Quartz 路徑用 `--site` 或 `QUARTZ_SITE_PATH`；Pages 專案名用 `--project` 或 `CF_PAGES_PROJECT`。`--dry-run` 只列出會執行的指令。
-- 存取控制請在 Cloudflare Zero Trust → Access 為該網域新增 Application，政策僅允許本人 email（One-time PIN）；網站含個人交易筆記，不要公開。
-- 不處理任何 token，授權用 `npx wrangler login`。
-- vault 沒有 `index.md`，Quartz 不會產生首頁（根網址 404）；腳本建置後會自動產生 `index.html` 導向 `0000_2026大盤`，可用 `--home <筆記名稱>` 或環境變數 `PUBLISH_HOME_PAGE` 改成別的首頁。
-- 部署的是整個 vault（含 `slides/` 圖片，約 1.3 GB／3,000 個檔案）；第一次上傳較久，之後 wrangler 只上傳有變動的檔案。Cloudflare 單檔上限 25 MiB。
-- Quartz 設定（`quartz.config.yaml`，Quartz 資料夾內，不在本 repo）需要的調整：
-  - `locale: zh-TW`、`baseUrl` 設成你的網址（不含 `https://`）、`analytics: null`、`footer` 的 `links: {}`。
-  - `ignorePatterns` 加上 `.git`、`.trash`。
-  - `configuration.frontmatter.delimiters: "+++"`：vault 沒有成對 `---` 的 frontmatter，但大量個股檔開頭有單獨一條 `---`（置頂區與新文章的分隔），Quartz 預設會把整份內容當 YAML 解析而中止建置。
-  - `created-modified-date` 的 `priority` 拿掉 `git`（vault 的 git 沒追蹤這些檔案，只會洗警告）。
-  - `@quartz-community/og-image` 設為 `enabled: false`（中文網站不需要，也加快建置）。
-- Quartz 的 `quartz/util/glob.ts` 要把 `gitignore: true` 改成 `gitignore: false`：vault 自己的 `.gitignore`（`slides`、`*.jpg`）否則會讓圖片全部不被發佈。腳本會在建置前檢查，未修改時直接中止並提示；更新 Quartz 後需重做一次。
+- 不會自動觸發，由你決定何時發佈（會把整個 vault 上傳到 Cloudflare）。
+- 前提：下方「一次性設定」的環境變數已永久設定，且 `npx wrangler whoami` 顯示已登入。
+- 手機（Android Chrome）開上面的網址；第一次輸入 email 收驗證碼登入，之後一段時間內不用再登入。根網址會自動導向 `0000_2026大盤`。
 - npm：`npm run publish-vault`
+- 第一次部署約需 13 分鐘（約 1.3 GB／3,000 個檔案）；之後只上傳有變動的檔案，通常不到 1 分鐘。Cloudflare 單檔上限 25 MiB。
+
+#### 參數與環境變數
+| 參數 | 環境變數 | 說明 |
+|------|----------|------|
+| `--vault <path>` | `SCANTRADER_VAULT_PATH` | vault 路徑（與 `organize-slides-to-vault.js` 共用）|
+| `--site <path>` | `QUARTZ_SITE_PATH` | Quartz 專案資料夾（`D:\quartz-site`）|
+| `--project <name>` | `CF_PAGES_PROJECT` | Worker 名稱（`--pages` 時為 Pages 專案名）|
+| `--home <筆記名>` | `PUBLISH_HOME_PAGE` | 首頁導向的筆記，預設 `0000_2026大盤` |
+| `--build-only` | — | 只建置，不部署 |
+| `--pages` | — | 改用 `wrangler pages deploy` |
+| `--dry-run` | — | 只列出會執行的指令 |
+
+#### 一次性設定（已在這台電腦完成；換電腦或重裝時照做）
+1. 安裝 Quartz：
+   ```bash
+   git clone --depth 1 https://github.com/jackyzha0/quartz D:\quartz-site
+   cd D:\quartz-site; npm i
+   Copy-Item quartz.config.default.yaml quartz.config.yaml
+   ```
+2. 調整 `D:\quartz-site\quartz.config.yaml`（見下方「Quartz 設定」）。
+3. 修改 `D:\quartz-site\quartz\util\glob.ts`：把 `gitignore: true` 改成 `gitignore: false`（原因見下方疑難排解；腳本建置前會檢查，沒改會直接中止）。
+4. 登入 Cloudflare（會開瀏覽器，需在逾時前按 Allow）：`cd D:\quartz-site; npx wrangler login`，再用 `npx wrangler whoami` 確認。
+5. Cloudflare 存取控制（網站含個人交易筆記，**部署前先設好**）：Zero Trust → Access → Applications → Add an application → Self-hosted，Application domain 填 `winninglife.poyenhsieh.workers.dev`，Policy 為 Allow、Include 選 Emails 填本人 email（One-time PIN）。Worker 設定裡的 Preview URLs 建議關閉（目前實測預覽網址同樣被 Access 擋住，但新增的預覽網址未逐一驗證）。
+6. 永久設定環境變數（PowerShell，設完需重開視窗才生效）：
+   ```bash
+   [Environment]::SetEnvironmentVariable('QUARTZ_SITE_PATH','D:\quartz-site','User')
+   [Environment]::SetEnvironmentVariable('CF_PAGES_PROJECT','winninglife','User')
+   [Environment]::SetEnvironmentVariable('SCANTRADER_VAULT_PATH','D:\DOC\OneDrive - Chunghwa Telecom Co., Ltd\0.Project\0.winninglife\stock','User')
+   ```
+7. 驗證：用無痕視窗開網址，應先看到 Cloudflare 登入頁而不是筆記；登入後點大盤裡的個股連結、確認圖片有顯示。
+
+#### Quartz 設定（`quartz.config.yaml`，在 Quartz 資料夾內，不在本 repo）
+- `locale: zh-TW`、`baseUrl: winninglife.poyenhsieh.workers.dev`（不含 `https://`）、`analytics: null`、footer 的 `links: {}`。
+- `ignorePatterns` 加上 `.git`、`.trash`。
+- `configuration.frontmatter.delimiters: "+++"`：vault 沒有成對 `---` 的 frontmatter，但大量個股檔開頭有單獨一條 `---`（置頂區與新文章的分隔），Quartz 預設會把整份內容當 YAML 解析而中止建置。
+- `created-modified-date` 的 `priority` 拿掉 `git`（vault 的 git 沒追蹤這些檔案，只會洗警告）。
+- `@quartz-community/og-image` 設為 `enabled: false`（中文網站不需要，也加快建置）。
+
+#### 疑難排解
+| 現象 | 原因與處理 |
+|------|------------|
+| 根網址 404（登入後） | vault 沒有 `index.md`，Quartz 不產生首頁。腳本會自動補 `index.html` 導向首頁筆記；若仍 404，確認 `--home` 的筆記存在，並重新發佈 |
+| 頁面圖片顯示「could not be found」／網站沒有圖片 | Quartz 預設遵守 vault 的 `.gitignore`（`slides`、`*.jpg`）。確認 `quartz/util/glob.ts` 是 `gitignore: false`；更新或重裝 Quartz 後需重做，腳本沒改會中止並提示 |
+| 建置中止：`Invalid frontmatter … flow indicator` | 個股檔開頭的單獨 `---` 被當成 frontmatter。確認設定有 `frontmatter.delimiters: "+++"`；不要為了建置去改 vault |
+| `You are not authenticated` | 執行 `npx wrangler login`（在 `D:\quartz-site`）。出現 `Timed out waiting for authorization code`：瀏覽器沒按 Allow 或公司網路擋 `localhost:8976` 回呼，重試或複製終端機印出的連結手動開啟 |
+| 路徑含空白導致指令被拆開 | 已由腳本自動加引號；若自行下指令請用雙引號包住路徑 |
+| 未設定 `QUARTZ_SITE_PATH`／`SCANTRADER_VAULT_PATH`／`CF_PAGES_PROJECT` | 腳本會明確指出缺哪個；重開 PowerShell 後仍沒有，表示永久環境變數沒設成功，改用對應 `--site`／`--vault`／`--project` 參數 |
+| 手機看不到最新內容 | 確認該次部署有成功（輸出 `部署完成`），並在瀏覽器強制重新整理或開無痕分頁 |
+| 想更新 Quartz | 在 `D:\quartz-site` 先備份 `quartz.config.yaml` 與 `glob.ts` 的修改，更新後重新套用；Quartz v5 的設定格式可能有變動，先 `--build-only` 確認再部署 |
+
+- 腳本本身不處理任何 token，Cloudflare 授權用 `npx wrangler login`（OAuth，憑證存在使用者目錄，不在 repo）。
 
 ### 獨立腳本：YouTube 受限影片下載（Cookie）
 ```bash
@@ -280,7 +320,7 @@ $env:SLIDE_MAX_FRAMES='200'
 | `batch-media-process.js` | 批次後處理：影片 + SRT + 總索引 |
 | `curate-key-slides.js` | 從原始簡報幀篩選重點 slide，輸出候選報告 / 寫入 Obsidian vault |
 | `organize-slides-to-vault.js` | 依計畫 JSON 把已整理的 slides 摘要寫入 Obsidian vault（冪等） |
-| `publish-vault.js` | 用 Quartz 建置 vault 並部署到 Cloudflare Pages（手機唯讀查閱）|
+| `publish-vault.js` | 用 Quartz 建置 vault 並部署到 Cloudflare（Workers 靜態資產；手機唯讀查閱）|
 | `vault-writer.js` | 純字串處理：定位/插入 Obsidian vault 的大盤與個股 markdown 區塊 |
 | `yt-private-download.js` | YouTube 受限影片下載（Cookie + yt-dlp）|
 
@@ -380,7 +420,8 @@ runDownload.bat
 | `CURATE_MIN_SCORE` | `3` | 候選 slide 的最低評分門檻 |
 | `SCANTRADER_VAULT_PATH` | — | `curate-key-slides.js --apply`、`organize-slides-to-vault.js`、`publish-vault.js` 預設的 Obsidian vault 路徑（未設則需用 `--vault`）|
 | `QUARTZ_SITE_PATH` | — | `publish-vault.js` 的 Quartz 專案資料夾（未設則需用 `--site`）|
-| `CF_PAGES_PROJECT` | — | `publish-vault.js` 部署用的 Cloudflare Pages 專案名（未設則需用 `--project`）|
+| `CF_PAGES_PROJECT` | — | `publish-vault.js` 部署用的 Cloudflare Worker 名稱（加 `--pages` 時為 Pages 專案名；未設則需用 `--project`）|
+| `PUBLISH_HOME_PAGE` | `0000_2026大盤` | `publish-vault.js` 補產生 `index.html` 時導向的首頁筆記名稱（可用 `--home` 覆寫）|
 
 ---
 
@@ -397,6 +438,6 @@ runDownload.bat
 | `curate-key-slides.js` OCR 單張逾時/失敗 | 該張記 0 分排除，記錄錯誤清單，不中斷整批 |
 | `curate-key-slides.js --apply` 找不到 `--date` 對應區塊，或比對到多筆 | 整個 apply 流程中止，不寫入任何 vault 檔案 |
 | `curate-key-slides.js --apply` 圖片檔名與 vault 既有檔案衝突（內容不同） | 自動改名（`_c1` 等後綴）後複製，並在插入 markdown 時使用改名後的檔名 |
-| `publish-vault.js` 找不到 vault / Quartz 專案、未安裝依賴、缺少 Pages 專案名，或 build / wrangler 失敗 | 在任何建置或部署前以明確訊息中止；wrangler 失敗時提示先執行 `npx wrangler login`；建置成功但缺專案名時保留輸出資料夾 |
+| `publish-vault.js` 找不到 vault / Quartz 專案、未安裝依賴、Quartz 仍遵守 vault 的 `.gitignore`、缺少 Worker／Pages 名稱，或 build / wrangler 失敗 | 在任何建置或部署前以明確訊息中止；wrangler 失敗時提示先執行 `npx wrangler login`；建置成功但缺名稱時保留輸出資料夾 |
 
 > `curate-key-slides.js` 讀取的 `slides_*` 原始幀在 repo 內（`downloads/` 已加入 `.gitignore`），但 `--apply` 寫入的 Obsidian vault 完全在 repo 之外，不受 git 版控保護，因此每次寫入前都會自動備份成 `.bak-<timestamp>`。

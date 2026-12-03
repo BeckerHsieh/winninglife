@@ -32,6 +32,7 @@ description: 將 Scantrader 擷取的 slides_MMDD 簡報圖逐張檢視後，整
    node .\downloadScantrader\organize-slides-to-vault.js .\downloadScantrader\plans\slides_MMDD.json
    ```
 6. **回報**：寫入了哪些檔、幾張圖、新建了哪些個股檔、有哪些股票因缺中文名稱而略過、有哪些單元因圖片缺漏而未摘要。
+7. **（選用）提醒更新手機版**：回報最後加一句，提醒使用者若要在手機看到新內容，可自行執行 `node .\downloadScantrader\publish-vault.js`（約 1 分鐘，只上傳變動檔案；設定與疑難排解見 `downloadScantrader/README.md`）。**不要自動執行**，因為這會把 vault 上傳到 Cloudflare；使用者明確要求才代為執行。
 
 ## 寫入規範（使用者的固定要求）
 
