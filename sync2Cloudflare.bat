@@ -1,0 +1,1 @@
+node .\downloadScantrader\publish-vault.js  
