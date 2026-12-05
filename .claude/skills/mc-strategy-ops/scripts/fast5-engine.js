@@ -8,7 +8,7 @@ const DEFAULT = {
   tradeSignal: 0, pSTime: 915, pETime: 2400, pSTime2: 0, pETime2: 450,
   pBEntryLen: 3, FastAvg: 90, SlowAvg: 150, AvgFitr: 90, HLScope: 350, BasePoint: 150, StopLossPt: 300,
   lBEntryLen: 1, lFastAvg: 60, lSlowAvg: 200, lAvgFitr: 60, lHLScope: 50,
-  lMacdFast: 25, lMacdSlow: 80, lMacdSmooth: 9, LEntry: -5, LExit: -60, LStopPt: 0, pExitWin: 0, bStopPt: 0,   // bStopPt = MC built-in Stop Loss (points, 0 = off): price-order fill; a later entry stop on the same bar still fills after a non-entry exit
+  lMacdFast: 25, lMacdSlow: 80, lMacdSmooth: 9, LEntry: -5, LExit: -60, LStopPt: 0, pExitWin: 0, lTrailStart: 0, lTrailPct: 0, sTrailStart: 0, sTrailPct: 0, bStopPt: 0,   // bStopPt = MC built-in Stop Loss (points, 0 = off): price-order fill; a later entry stop on the same bar still fills after a non-entry exit
   
   bpv: 50, commission: 200, slippagePts: 0, maxBarsBack: 1500,
 };
@@ -57,7 +57,7 @@ function run(P, cfgIn = {}) {
     entryCount: 0, lEntryCount: 0, timeWin: 0, prevWin: 0, prevCond: false, own: true,
   }));
   const slip = g.slippagePts, trades = [];
-  let mp = 0, ePx = 0, eI = -1, eName = '', pend = null;
+  let mp = 0, ePx = 0, eI = -1, eName = '', pend = null, pk = 0;   // pk = best price since entry (High for long, Low for short), entry bar included
   const close = (i, px, name) => {
     const pnl = (px - ePx) * mp * g.bpv - 2 * g.commission - 2 * slip * g.bpv;
     trades.push({ dir: mp, eDate: d[eI], eT: t[eI], ePx, xDate: d[i], xT: t[i], xPx: px, eName, name, pnl });
@@ -84,6 +84,7 @@ function run(P, cfgIn = {}) {
     const ti = t[i];
     let exit = null, buy = null; const stops = [];
     let ownFresh = mp !== 0 && eI === i;
+    if (mp === 1) pk = eI === i ? h[i] : Math.max(pk, h[i]); else if (mp === -1) pk = eI === i ? l[i] : Math.min(pk, l[i]);
     for (const s of S) {
       const cfg = s.cfg;
       s.timeWin = (ti > cfg.pSTime && ti < cfg.pETime) ? 1 : (ti > cfg.pSTime2 && ti < cfg.pETime2) ? 2 : 0;
@@ -113,6 +114,8 @@ function run(P, cfgIn = {}) {
       if (mp === 1 && longExit && exOK) exit = exit || 'MACD-LX';
       if (mp === -1 && s.fma[i] > s.sma2[i] && exOK) exit = exit || 'SF2Exit';
       if (mp === -1 && exOK && cfg.StopLossPt > 0) stops.push({ dir: 1, px: ePx + cfg.StopLossPt, name: 'SF2SL' });
+      if (mp === 1 && exOK && cfg.lTrailStart > 0 && cfg.lTrailPct > 0 && pk - ePx >= cfg.lTrailStart) stops.push({ dir: -1, px: Math.round(pk - (pk - ePx) * cfg.lTrailPct / 100), name: 'L-TR' });
+      if (mp === -1 && exOK && cfg.sTrailStart > 0 && cfg.sTrailPct > 0 && ePx - pk >= cfg.sTrailStart) stops.push({ dir: 1, px: Math.round(pk + (ePx - pk) * cfg.sTrailPct / 100), name: 'S-TR' });
       if (mp === 1 && exOK && cfg.LStopPt > 0) stops.push({ dir: -1, px: ePx - cfg.LStopPt, name: 'L-SL' });
       s.prevWin = s.timeWin; s.prevCond = cond;
     }
