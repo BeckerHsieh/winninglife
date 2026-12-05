@@ -116,6 +116,16 @@ node .\downloadScantrader\organize-slides-to-vault.js .\downloadScantrader\plans
 - 找不到個股檔時會直接新增「股票代號＋中文名稱.md」（例如 `2303聯電.md`）並插入圖片；中文名稱取 `stockEntries[].name`，其次取 `[[@代號|名稱]]` 的顯示名稱，兩者都沒有則無法命名，該股退回純文字並註明「尚無個股檔」。只被連結、沒有圖片的股票會建立空白個股檔。
 - `source`（摘要來源）為必填；找不到 `--date` 對應區塊時在任何寫入前中止。
 - npm：`npm run organize-slides -- <plan.json>`
+- 黑底白字的「字幕／重點摘要」畫面不掛圖檔，改用 `ocr-caption-slides.js` 擷取文字（見下節），整理成 bullets 後該段 `images` 留空。
+- 計畫檔可加 `imageNotes: { "圖檔名": "文字" | ["文字", …] }`：把對應的 OCR／字幕文字以引用區塊（`> `）寫在大盤區塊該圖正下方（圖檔須出現在某個 `sections[].images`）；字幕文字依內容歸到相關個股圖下，而非獨立成段。
+
+### 獨立腳本：黑底白字字幕畫面擷取文字（ocr-caption-slides.js）
+```bash
+node .\downloadScantrader\ocr-caption-slides.js .\downloadScantrader\downloads\slides_1124 --from 392 --out .\caption.txt
+```
+- 依檔名流水號範圍（`--from` / `--to`）處理；以 ffmpeg 二值化去除背景數字後用 tesseract.js（chi_tra）辨識，逐字浮現的相鄰畫面自動合併，輸出 `<流水號>\t<文字>`。
+- OCR 仍可能有錯字，寫入計畫前須對照原圖校正；`--threshold N`（預設 225）可調白字門檻。
+- npm：`npm run ocr-captions -- <slides資料夾> --from N`
 
 ### 獨立腳本：YouTube 受限影片下載（Cookie）
 ```bash
@@ -238,6 +248,7 @@ $env:SLIDE_MAX_FRAMES='200'
 | `summarize-srt.js` | 獨立執行的 SRT 彙整腳本，輸出 Markdown |
 | `batch-media-process.js` | 批次後處理：影片 + SRT + 總索引 |
 | `curate-key-slides.js` | 從原始簡報幀篩選重點 slide，輸出候選報告 / 寫入 Obsidian vault |
+| `ocr-caption-slides.js` | 黑底白字字幕畫面 → 直接擷取文字（OCR，不掛圖） |
 | `organize-slides-to-vault.js` | 依計畫 JSON 把已整理的 slides 摘要寫入 Obsidian vault（冪等） |
 | `vault-writer.js` | 純字串處理：定位/插入 Obsidian vault 的大盤與個股 markdown 區塊 |
 | `yt-private-download.js` | YouTube 受限影片下載（Cookie + yt-dlp）|
