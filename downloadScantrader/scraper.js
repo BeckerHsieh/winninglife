@@ -100,7 +100,10 @@ async function getArticleUrls(page) {
   let prevCount = 0;
   let noNewCount = 0;
 
-  while (noNewCount < 3) {
+  // 當天模式只需要最新幾篇（頻道由新到舊排列），不必捲完整個頻道
+  const maxArticles = process.env.DOWNLOAD_TODAY_ONLY === '1' ? 12 : Infinity;
+
+  while (noNewCount < 3 && urls.size < maxArticles) {
     const links = await page.$$eval(
       'a[href*="/article/"]',
       (els) => els.map((el) => el.href)
@@ -125,7 +128,7 @@ async function getArticleUrls(page) {
     }
   }
 
-  const result = Array.from(urls);
+  const result = Array.from(urls).slice(0, Number.isFinite(maxArticles) ? maxArticles : undefined);
   console.log(`[爬蟲] 共找到 ${result.length} 篇文章`);
   return result;
 }

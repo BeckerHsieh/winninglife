@@ -117,6 +117,16 @@ function shouldRetryWithFreshUrl(errorMessage) {
   let subtitleMdCount = 0;
   let slideImageCount = 0;
 
+  // 當天模式（DOWNLOAD_TODAY_ONLY=1）
+  const todayOnly = process.env.DOWNLOAD_TODAY_ONLY === '1';
+  const now = new Date();
+  const yyyy = String(now.getFullYear());
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const todayTitleRegex = new RegExp(`${yyyy}[.\\-/]?${mm}[.\\-/]?${dd}`);
+  let nonTodayStreak = 0;
+  if (todayOnly) console.log(`[主程式] 當天模式：只處理標題含 ${yyyy}.${mm}${dd} 的文章`);
+
   // 逐篇文章處理
   for (let i = 0; i < articleUrls.length; i++) {
     const url = articleUrls[i];
@@ -139,6 +149,20 @@ function shouldRetryWithFreshUrl(errorMessage) {
       title = (await page.title()).slice(0, 70);
     } catch {
       // 忽略
+    }
+
+    // 只下載當天文章：標題含今天日期（2026.11.24 / 2026.1124 / 2026-11-24）才處理
+    if (todayOnly) {
+      if (!todayTitleRegex.test(title)) {
+        nonTodayStreak++;
+        console.log(`  [略過] 非當天文章（標題：${title.slice(0, 40)}）`);
+        if (nonTodayStreak >= 3) {
+          console.log('[主程式] 連續 3 篇非當天文章，停止掃描（頻道由新到舊排列）。');
+          break;
+        }
+        continue;
+      }
+      nonTodayStreak = 0;
     }
 
     totalVideos += videoUrls.length;
