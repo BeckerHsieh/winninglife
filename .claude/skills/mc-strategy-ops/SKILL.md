@@ -95,6 +95,8 @@ description: 康和 MultiCharts（MC12）交易策略的操作規範與工具：
 
 - `fast5-engine.js` / `fast5-compare.js` / `mxf-fast5.config.json`：0_NO6_Fast5（MXF 圖，日盤 + 夜盤兩個實例、pExitWin=1 共用部位）的本機回測與 MC XML RINA 逐筆比對（`node fast5-compare.js <bars.csv> <trades.xml> "$(cat mxf-fast5.config.json)"`）。`bStopPt: 500` 模擬 MC 內建 Stop Loss 25000。**2026-11-20 MXF 圖（資料 2025/12/31～11/20 05:00、MaxBarsBack 1500）249 筆 / 1,201,550 和 MC 逐筆 0 差異。** 兩個發現：(1) 內建 Stop Loss 要模擬，否則多單出場全錯；(2) 同一根 K 棒先碰到內建停損平多單，後碰到的訊號進場停損單仍會成交（先平再進，各自價格）。XML 中文欄位是 cp950，K 線 CSV 表頭 `<Date>, <Time>, ...` loadBars 可直接讀。
 
+- **Fast5 移動停利（2026-12-04，`mc/0_NO6_Fast5.pla` 尚未在 MC 編譯）**：新增 input `lTrailStart/lTrailPct/sTrailStart/sTrailPct`（接在 pExitWin 後，預設 0 = 關閉、逐筆不變）。浮盈（點）達 Start 後，從最高浮盈回吐 Pct% 就以停損單出場（`L-TR`/`S-TR`）。引擎 `fast5-engine.js` 同名參數，`fast5-trail-opt.js <bars.csv> [cfg] [splitDate]` 做網格。MXF-1 圖（Stop Loss 實際是 15000 = bStopPt 300，AT 12/2 21:23 起關閉，設定檔 `mxf1-fast5-B.config.json`）本機和 MC 173 筆 / 779,000 逐筆 0 差異。網格結果：回吐 50% 的組合全期都比不加差（如 3000/50 為 688k），只有寬鬆的 800～1000 點 / 80% 小幅勝出（851k / 835k），尚未部署。
+
 ### MC 回測規則（已驗證能逐筆重現，新引擎要照這些做）
 - 前 MaxBarsBack 根 K 棒不交易（MXF-18 是 2000 根）。
 - 收盤產生的單在下一根成交：市價單用開盤價；停損單用 max/min(開盤價, 停損價)。

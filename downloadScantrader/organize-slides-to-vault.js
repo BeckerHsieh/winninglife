@@ -17,6 +17,7 @@
  *   folder        slides 資料夾（相對於計畫檔所在目錄）
  *   sections[]    { title, images[], bullets[] } — 依序寫入該日區塊
  *   stockEntries[]{ code, name?, tag, images[] }     — 以 4 位數代碼比對個股檔並在最前面插入該日圖片
+ *   imageNotes{}  { "圖檔名": "文字" | ["文字",…] } — 該圖的 OCR／字幕文字，寫在大盤區塊該圖正下方（> 引用）
  *   noteEntries[] { file, tag, images[] }       — 非個股檔（如 0000貴金屬.md）的同類插入
  *   source        「摘要來源」文字（必填，Obsidian 規範）
  *
@@ -157,6 +158,8 @@ function validatePlan(plan, folder) {
   const all = new Set();
   for (const s of plan.sections) (s.images || []).forEach((f) => all.add(f));
   for (const e of [...(plan.stockEntries || []), ...(plan.noteEntries || [])]) (e.images || []).forEach((f) => all.add(f));
+  const badNotes = Object.keys(plan.imageNotes || {}).filter((f) => !all.has(f));
+  if (badNotes.length) throw new Error(`imageNotes 的圖片未出現在任何 sections/entries: ${badNotes.join(', ')}`);
   const missing = [...all].filter((f) => !fs.pathExistsSync(path.join(folder, f)));
   if (missing.length) throw new Error(`下列圖片不存在於 ${folder}: ${missing.join(', ')}`);
   return [...all];
@@ -202,7 +205,14 @@ async function runApply(cli) {
   const bodyLines = [];
   for (const sec of plan.sections) {
     bodyLines.push(`**${sec.title}**`);
-    (sec.images || []).forEach((f) => bodyLines.push(`![[${vaultName(f)}]]`));
+    for (const f of sec.images || []) {
+      bodyLines.push(`![[${vaultName(f)}]]`);
+      // imageNotes[檔名]：該圖對應的 OCR／字幕文字，緊接在圖片下方（引用區塊）
+      const note = (plan.imageNotes || {})[f];
+      for (const n of [].concat(note || [])) {
+        bodyLines.push(`> ${await resolveWikilinks(String(n), vaultPath, ctx)}`);
+      }
+    }
     for (const b of sec.bullets || []) bodyLines.push(`- ${await resolveWikilinks(b, vaultPath, ctx)}`);
     bodyLines.push('');
   }
