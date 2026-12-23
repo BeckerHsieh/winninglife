@@ -152,6 +152,8 @@ node .\downloadScantrader\publish-vault.js                # 建置並部署（�
 ```
 
 - 不會自動觸發，由你決定何時發佈（會把整個 vault 上傳到 Cloudflare）。
+- **發佈前一律先更新股價頁**：先執行 vault 內的 `stock_quote.py` 重新產生 `stock_quote.html`（本機須帶參數：`python stock_quote.py "<vault>/0.stockBase.base" "<vault>/stock_quote.html"`，預設 base 路徑是另一台電腦的 `D:\DOC\...`），再執行 `publish-vault.js`。
+- vault 根目錄的獨立 `.html`（例如 `stock_quote.html` 股價追蹤頁）會在建置後以原檔名複製到輸出一併部署，網址為 `/stock_quote.html`（Quartz 本身只會輸出無副檔名的 `/stock_quote`）。
 - 前提：下方「一次性設定」的環境變數已永久設定，且 `npx wrangler whoami` 顯示已登入。
 - 手機（Android Chrome）開上面的網址；第一次輸入 email 收驗證碼登入，之後一段時間內不用再登入。根網址會自動導向 `0000_2026大盤`。
 - npm：`npm run publish-vault`

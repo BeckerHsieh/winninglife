@@ -55,4 +55,5 @@
 5. 黑底白字的字幕／重點摘要畫面（slides 尾端連號的逐句字幕）不掛圖檔、不逐張人工看圖：用 `downloadScantrader/ocr-caption-slides.js` 擷取文字後整理成大盤區塊 bullets（該段 `images` 留空），摘要來源註明「以 OCR 擷取文字、未掛圖」。
 6. 字幕文字依內容對應到相關正文圖，以計畫檔 `imageNotes` 寫成「> 〔字幕〕…」引用區塊、附在該圖正下方（個股圖下尤佳）；無對應畫面的字幕段才維持獨立文字段。對應關係屬推定，摘要來源須註明。
 7. vault 寫入完成後，是否更新手機版網站由使用者決定；AI 不得自動執行 `publish-vault.js`（會把整個 vault 上傳到 Cloudflare），僅在回報時提醒，使用者明確要求才代為執行。
+   - 使用者要求更新手機版網站時，**一律先執行 vault 內的 `stock_quote.py` 重新產生 `stock_quote.html`，再執行 `publish-vault.js`**（`publish-vault.js` 會把 vault 根目錄的 `stock_quote.html` 一併部署）。`stock_quote.py` 預設的 base 路徑是另一台電腦的 `D:\DOC\...`，在本機須明確帶參數：`python stock_quote.py "<vault>/0.stockBase.base" "<vault>/stock_quote.html"`（會連 Yahoo Finance 查詢 vault 內各股代號的股價，僅送出股票代號）。
 8. 個股檔開頭的單獨 `---` 是分隔線、不是 frontmatter；`publish-vault.js` 依賴 Quartz 設定 `frontmatter.delimiters: "+++"` 來容忍此寫法，請勿為了建置而在 vault 補成對的 `---`。

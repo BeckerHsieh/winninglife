@@ -103,6 +103,18 @@ async function main() {
   // 1. 建置：內容直接取自 vault，不複製、不修改 vault
   run('npx', ['quartz', 'build', '-d', vaultPath, '-o', outDir], sitePath, cli.dryRun);
 
+  // Quartz 會把 vault 根目錄的獨立 .html（如 stock_quote.html）輸出成無副檔名的檔案，部署後可能被當檔案下載：
+  // 另存一份帶 .html 副檔名的原檔（只複製根目錄的 .html，不動 vault）
+  if (!cli.dryRun) {
+    for (const f of await fs.readdir(vaultPath)) {
+      if (!/\.html?$/i.test(f)) continue;
+      const src = path.join(vaultPath, f);
+      if (!(await fs.stat(src)).isFile()) continue;
+      await fs.copy(src, path.join(outDir, f), { overwrite: true });
+      console.log(`已複製獨立網頁到輸出: ${f}`);
+    }
+  }
+
   // vault 沒有 index.md 時 Quartz 不會產生首頁，根網址會 404：補一個導向首頁筆記的 index.html（不動 vault）
   if (!cli.dryRun) {
     const home = cli.home || process.env.PUBLISH_HOME_PAGE || '0000_2026大盤';
