@@ -1,6 +1,9 @@
-// Local decrypt-on-the-fly HTTP server for StudyExpertII "N2" encrypted lecture videos.
-// Serves E:\StudyExpertII\CR as the web root; *.mp4 files under it are decrypted
-// on the fly (with HTTP Range support) so index.html can play them unmodified.
+// Local decrypt-on-the-fly HTTP server for StudyExpertII (國中/junior) and, when present,
+// GrandExpertII (高中/senior) encrypted lecture videos + QB108/QB99 quiz question banks.
+// Serves E:\StudyExpertII\CR as the primary web root (index.html, exam.html, shared
+// assets, and junior videos under J/...); senior videos under S/... are transparently
+// routed to F:\GrandExpertII\CR\S instead. *.mp4 files are decrypted on the fly (with
+// HTTP Range support) so index.html can play videos unmodified.
 //
 // Usage: node decrypt-server.js [port]
 // Then open http://localhost:<port>/index.html
@@ -11,32 +14,54 @@ const fsp = fs.promises;
 const path = require("path");
 const crypto = require("crypto");
 
-const ROOT = "E:\\StudyExpertII\\CR";
 const TABLE_PATH = path.join(__dirname, "table.json");
-const LICENSES = [
-  { name: "license108", path: "E:\\StudyExpertII\\license108", masterKeyIndex: 0x089490ff },
-  { name: "license99", path: "E:\\StudyExpertII\\license99", masterKeyIndex: 0x45002931 },
-];
 const PORT = parseInt(process.argv[2], 10) || 8787;
+
+// Each track's decom99.dll/decom108.dll hardcodes its own masterKeyIndex (found via
+// Ghidra: __getPKey(<constant>, ...) inside _AES_decomkey_decrypt/_AES_decomkey_encrypt).
+// decom99.dll is byte-identical between StudyExpertII and GrandExpertII, so license99's
+// masterKeyIndex (0x45002931) is shared; decom108.dll differs per app/build and therefore
+// has a different masterKeyIndex for GrandExpertII's license108.
+const TRACKS = {
+  junior: {
+    label: "國中",
+    crRoot: "E:\\StudyExpertII\\CR",
+    crPrefix: "J",
+    qbRoots: { QB108: "E:\\StudyExpertII\\QB108", QB99: "E:\\StudyExpertII\\QB99" },
+    licenses: [
+      { name: "license108", path: "E:\\StudyExpertII\\license108", masterKeyIndex: 0x089490ff },
+      { name: "license99", path: "E:\\StudyExpertII\\license99", masterKeyIndex: 0x45002931 },
+    ],
+  },
+};
+if (fs.existsSync("F:\\GrandExpertII")) {
+  TRACKS.senior = {
+    label: "高中",
+    crRoot: "F:\\GrandExpertII\\CR",
+    crPrefix: "S",
+    qbRoots: { QB108: "F:\\GrandExpertII\\QB108" },
+    licenses: [
+      { name: "license108", path: "F:\\GrandExpertII\\license108", masterKeyIndex: 0x7842c3d8 },
+      { name: "license99", path: "F:\\GrandExpertII\\license99", masterKeyIndex: 0x45002931 },
+    ],
+  };
+}
 
 // Question-bank ("評量考試") content: each QB108/QB99/<subject>/<id>.html file is a
 // self-contained quiz-question page encrypted with a fixed AES-256-CBC/PKCS7 scheme
 // (StudyExpertII.Module.EncryptionModule.DecryptAES256), Base64-encoded. Recovered
 // from the managed assembly's IL (hardcoded key/IV, no hardware binding involved).
-const QB_ROOTS = {
-  QB108: "E:\\StudyExpertII\\QB108",
-  QB99: "E:\\StudyExpertII\\QB99",
-};
+// Confirmed shared verbatim by GrandExpertII too (same vendor code, same global key).
 const QB_AES_KEY = Buffer.from("abcdefghijklmnopqrstuvwxyz201403", "utf8");
 const QB_AES_IV = Buffer.from("8967317122545789", "utf8");
 
-function decryptQuestionHtml(base64CipherText, bank) {
+function decryptQuestionHtml(base64CipherText, trackId, bank) {
   const decipher = crypto.createDecipheriv("aes-256-cbc", QB_AES_KEY, QB_AES_IV);
   const plain = Buffer.concat([decipher.update(Buffer.from(base64CipherText, "base64")), decipher.final()]).toString("utf8");
   // Fix relative asset paths (./js/MathJax.js etc.): the original app navigates with
   // the QB root as base URL regardless of which subject subfolder the question lives
   // in, so without this every subject-folder-nested question would 404 on ./js/*.
-  return plain.replace(/<head>/i, `<head><base href="/${bank}/">`);
+  return plain.replace(/<head>/i, `<head><base href="/qb/${trackId}/${bank}/">`);
 }
 
 const table = JSON.parse(fs.readFileSync(TABLE_PATH, "utf8"));
@@ -67,20 +92,23 @@ function matchedIndexFromVersion(ver) {
   return parseInt(rest.replace(/\D/g, ""), 10);
 }
 
-// Load and decrypt every license file at startup; each yields a cert + device private key.
-const loadedLicenses = LICENSES.map((lic) => {
-  const masterKey = getPKey(lic.masterKeyIndex);
-  const licCipher = Buffer.from(fs.readFileSync(lic.path, "utf8").trim(), "hex");
-  const d = crypto.createDecipheriv("aes-256-cbc", masterKey, Buffer.alloc(16, 0));
-  d.setAutoPadding(false);
-  const plain = Buffer.concat([d.update(licCipher), d.final()]).toString("latin1");
-  const cert = JSON.parse(plain.split("@#$")[0]);
-  const devicePrivateKey = getPKey(matchedIndexFromVersion(cert.version));
-  return { name: lic.name, cert, devicePrivateKey };
-});
+// Load and decrypt every license file at startup, per track; each yields a cert + device
+// private key. Serials can collide across tracks, so license lookups never cross tracks.
+for (const track of Object.values(TRACKS)) {
+  track.loadedLicenses = track.licenses.map((lic) => {
+    const masterKey = getPKey(lic.masterKeyIndex);
+    const licCipher = Buffer.from(fs.readFileSync(lic.path, "utf8").trim(), "hex");
+    const d = crypto.createDecipheriv("aes-256-cbc", masterKey, Buffer.alloc(16, 0));
+    d.setAutoPadding(false);
+    const plain = Buffer.concat([d.update(licCipher), d.final()]).toString("latin1");
+    const cert = JSON.parse(plain.split("@#$")[0]);
+    const devicePrivateKey = getPKey(matchedIndexFromVersion(cert.version));
+    return { name: lic.name, cert, devicePrivateKey };
+  });
+}
 
-function contentKeyForSerial(serial) {
-  for (const lic of loadedLicenses) {
+function contentKeyForSerial(trackId, serial) {
+  for (const lic of TRACKS[trackId].loadedLicenses) {
     const entry = lic.cert.Keys.find((k) => k.serial === String(serial));
     if (entry) return { key: ecbDecryptNoPad(lic.devicePrivateKey, Buffer.from(entry.value, "hex")), license: lic.name };
   }
@@ -100,7 +128,7 @@ function ctrKeystream(key, counterVal, nonce8) {
 // + key lookup + a block-0 plausibility check is wasted work on every byte-range request.
 const fileInfoCache = new Map();
 
-async function getFileInfo(absPath) {
+async function getFileInfo(absPath, trackId) {
   const cached = fileInfoCache.get(absPath);
   if (cached) return cached;
 
@@ -114,11 +142,12 @@ async function getFileInfo(absPath) {
     const total = stat.size - 64;
 
     const candidates = [];
-    const direct = contentKeyForSerial(headerSerial);
+    const direct = contentKeyForSerial(trackId, headerSerial);
     if (direct) candidates.push(direct);
-    // Fall back to trying every known serial if the header's own serial doesn't resolve.
+    // Fall back to trying every known serial (within this track only) if the header's
+    // own serial doesn't resolve.
     if (candidates.length === 0) {
-      for (const lic of loadedLicenses) {
+      for (const lic of TRACKS[trackId].loadedLicenses) {
         for (const entry of lic.cert.Keys) {
           candidates.push({ key: ecbDecryptNoPad(lic.devicePrivateKey, Buffer.from(entry.value, "hex")), license: lic.name });
         }
@@ -207,25 +236,39 @@ const EXT_TYPES = {
   ".woff": "font/woff",
 };
 
+// Resolves a request path to {abs, trackId} for both static files (index.html, exam.html,
+// thumbnails, shared assets - which live under the junior CR root) and videos. A path
+// whose first segment matches a track's own crPrefix (J or S) is routed to that track's
+// CR root instead, so "/S/..." transparently reaches F:\GrandExpertII\CR\S\...
 function resolveSafe(urlPath) {
   const decoded = decodeURIComponent(urlPath.split("?")[0]);
   const rel = decoded.replace(/^\/+/, "") || "index.html";
-  const abs = path.normalize(path.join(ROOT, rel));
-  if (!abs.startsWith(path.normalize(ROOT))) return null;
-  return abs;
+  const firstSeg = rel.split("/")[0];
+  for (const [trackId, track] of Object.entries(TRACKS)) {
+    if (firstSeg === track.crPrefix) {
+      const abs = path.normalize(path.join(track.crRoot, rel));
+      if (!abs.startsWith(path.normalize(track.crRoot))) return null;
+      return { abs, trackId };
+    }
+  }
+  const abs = path.normalize(path.join(TRACKS.junior.crRoot, rel));
+  if (!abs.startsWith(path.normalize(TRACKS.junior.crRoot))) return null;
+  return { abs, trackId: "junior" };
 }
 
-// Matches /QB108/... or /QB99/..., splitting off the bank name and the rest of the path.
+// Matches /qb/<track>/<bank>/..., splitting off the track, bank name, and the rest.
 function resolveQB(urlPath) {
   const decoded = decodeURIComponent(urlPath.split("?")[0]);
-  const m = /^\/(QB108|QB99)(\/.*)?$/.exec(decoded);
+  const m = /^\/qb\/([A-Za-z0-9]+)\/(QB108|QB99)(\/.*)?$/.exec(decoded);
   if (!m) return null;
-  const bank = m[1];
-  const rel = (m[2] || "/").replace(/^\/+/, "");
-  const bankRoot = QB_ROOTS[bank];
+  const [, trackId, bank] = m;
+  const track = TRACKS[trackId];
+  if (!track || !track.qbRoots[bank]) return null;
+  const rel = (m[3] || "/").replace(/^\/+/, "");
+  const bankRoot = track.qbRoots[bank];
   const abs = path.normalize(path.join(bankRoot, rel));
   if (!abs.startsWith(path.normalize(bankRoot))) return null;
-  return { bank, abs, rel };
+  return { trackId, bank, abs, rel };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -234,29 +277,38 @@ const server = http.createServer(async (req, res) => {
   // exception and kills the whole process. Swallow it and let the request abort.
   req.on("error", () => {});
   res.on("error", () => {});
-  let aborted = false;
-  req.on("close", () => {
-    aborted = true;
-  });
+  req.on("close", () => {});
 
   try {
+    // Track list, for the UI to discover what's available on this machine.
+    if (req.url.split("?")[0] === "/api/tracks") {
+      const body = Object.fromEntries(Object.entries(TRACKS).map(([id, t]) => [id, { label: t.label, qbBanks: Object.keys(t.qbRoots) }]));
+      const json = Buffer.from(JSON.stringify(body));
+      res.writeHead(200, { "Content-Type": "application/json", "Content-Length": json.length });
+      res.end(json);
+      return;
+    }
+
     // Question-bank ("評量考試") API: list subjects, or list question IDs within a subject.
-    const apiMatch = /^\/api\/qb\/(QB108|QB99)(?:\/([A-Za-z0-9]+))?\/?$/.exec(req.url.split("?")[0]);
+    const apiMatch = /^\/api\/qb\/([A-Za-z0-9]+)\/(QB108|QB99)(?:\/([A-Za-z0-9]+))?\/?$/.exec(req.url.split("?")[0]);
     if (apiMatch) {
-      const [, bank, subject] = apiMatch;
-      const bankRoot = QB_ROOTS[bank];
-      let body;
-      try {
-        if (!subject) {
-          const entries = await fsp.readdir(bankRoot, { withFileTypes: true });
-          body = entries.filter((e) => e.isDirectory() && e.name !== "js").map((e) => e.name);
-        } else {
-          const subjectDir = path.join(bankRoot, subject);
-          const entries = await fsp.readdir(subjectDir, { withFileTypes: true });
-          body = entries.filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".html")).map((e) => e.name.replace(/\.html$/i, ""));
+      const [, trackId, bank, subject] = apiMatch;
+      const track = TRACKS[trackId];
+      let body = [];
+      if (track && track.qbRoots[bank]) {
+        const bankRoot = track.qbRoots[bank];
+        try {
+          if (!subject) {
+            const entries = await fsp.readdir(bankRoot, { withFileTypes: true });
+            body = entries.filter((e) => e.isDirectory() && e.name !== "js").map((e) => e.name);
+          } else {
+            const subjectDir = path.join(bankRoot, subject);
+            const entries = await fsp.readdir(subjectDir, { withFileTypes: true });
+            body = entries.filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".html")).map((e) => e.name.replace(/\.html$/i, ""));
+          }
+        } catch {
+          body = [];
         }
-      } catch {
-        body = [];
       }
       const json = Buffer.from(JSON.stringify(body));
       res.writeHead(200, { "Content-Type": "application/json", "Content-Length": json.length });
@@ -278,7 +330,7 @@ const server = http.createServer(async (req, res) => {
       if (ext === ".html") {
         let html;
         try {
-          html = decryptQuestionHtml(data.toString("utf8").trim(), qb.bank);
+          html = decryptQuestionHtml(data.toString("utf8").trim(), qb.trackId, qb.bank);
         } catch (e) {
           res.writeHead(500).end("decrypt failed: " + e.message);
           return;
@@ -295,11 +347,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const absPath = resolveSafe(req.url);
-    if (!absPath) {
+    const resolved = resolveSafe(req.url);
+    if (!resolved) {
       res.writeHead(400).end("bad path");
       return;
     }
+    const { abs: absPath, trackId } = resolved;
     const ext = path.extname(absPath).toLowerCase();
 
     if (ext !== ".mp4") {
@@ -320,7 +373,7 @@ const server = http.createServer(async (req, res) => {
     // Encrypted video: decrypt on the fly, with Range support.
     let info;
     try {
-      info = await getFileInfo(absPath);
+      info = await getFileInfo(absPath, trackId);
     } catch (e) {
       res.writeHead(404).end("video not found or no matching key: " + e.message);
       return;
@@ -367,5 +420,6 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`StudyExpertII decrypt server listening on http://localhost:${PORT}/`);
+  console.log(`Tracks available: ${Object.keys(TRACKS).join(", ")}`);
   console.log(`Open http://localhost:${PORT}/index.html`);
 });
