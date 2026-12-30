@@ -265,3 +265,15 @@ for a duplicate, and in-place destructive overwrite was explicitly rejected as t
 risky for an unverified-at-scale decryption path. Don't restart that batch-vs-proxy
 discussion from zero; the proxy server already solves it. Only reopen the question if
 the user asks for offline/portable copies of specific videos.
+
+## App databases and the video → quiz mapping
+
+`Data\StudyExpertII108.db`, `Data\StudyExpertIIQB108.db` and each video's `<SID>.db` are SQLCipher 3
+(page 1024, reserve 48, PBKDF2-SHA1 x4000). The password is the constant set in
+`SystemModule.Initialize` (copied into `tools/build-video-quiz.js`). The main DB holds account data:
+don't dump rows from `User`/`Box`.
+
+`tools/build-video-quiz.js` writes `tools/video-quiz.json` (per course: name, match level,
+`SUBJECT/QuestionID` list) from `Question.RefCourse` ("course-second/..."), falling back to
+`CourseReference`, then `Question.TopicIDs`. The server exposes it as `/api/videoquiz/<track>[/<video>]`.
+Re-run it after the app updates its data. Senior was not built (F: not connected on 2026-12-30).

@@ -66,6 +66,14 @@ function decryptQuestionHtml(base64CipherText, trackId, bank) {
 
 const table = JSON.parse(fs.readFileSync(TABLE_PATH, "utf8"));
 
+// Which questions belong to which lecture video; made by build-video-quiz.js.
+let videoQuiz = {};
+try {
+  videoQuiz = JSON.parse(fs.readFileSync(path.join(__dirname, "video-quiz.json"), "utf8"));
+} catch (e) {
+  console.warn("video-quiz.json not loaded (run build-video-quiz.js): " + e.message);
+}
+
 function getPKeyString(index) {
   index = index >>> 0;
   const bytes = [index & 0xff, (index >>> 8) & 0xff, (index >>> 16) & 0xff, (index >>> 24) & 0xff];
@@ -285,6 +293,24 @@ const server = http.createServer(async (req, res) => {
       const body = Object.fromEntries(Object.entries(TRACKS).map(([id, t]) => [id, { label: t.label, qbBanks: Object.keys(t.qbRoots) }]));
       const json = Buffer.from(JSON.stringify(body));
       res.writeHead(200, { "Content-Type": "application/json", "Content-Length": json.length });
+      res.end(json);
+      return;
+    }
+
+    // Video-to-quiz API: summary for every video of a track, or one video's questions.
+    const vqMatch = /^\/api\/videoquiz\/([A-Za-z0-9]+)(?:\/([A-Za-z0-9]+))?\/?$/.exec(req.url.split("?")[0]);
+    if (vqMatch) {
+      const [, trackId, videoId] = vqMatch;
+      const videos = videoQuiz[trackId] || {};
+      let body;
+      if (videoId) {
+        const v = videos[videoId.toUpperCase()];
+        body = v ? { name: v.name, level: v.level, questions: v.questions.map((q) => q.split("/")) } : { name: "", level: 0, questions: [] };
+      } else {
+        body = Object.fromEntries(Object.entries(videos).map(([id, v]) => [id, [v.name, v.level, v.questions.length]]));
+      }
+      const json = Buffer.from(JSON.stringify(body));
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Content-Length": json.length });
       res.end(json);
       return;
     }
